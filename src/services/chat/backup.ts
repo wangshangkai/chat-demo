@@ -1,6 +1,12 @@
 import { formatDate } from '../../utils/format.js'
 import * as db from './db.js'
-import { mergeHistory, replaceHistory, useChatStore, type MergeHistoryResult } from './store.js'
+import {
+  initChat,
+  mergeHistory,
+  replaceHistory,
+  useChatStore,
+  type MergeHistoryResult,
+} from './store.js'
 import type { Session } from './types.js'
 
 export { BackupError } from './history/errors.js'
@@ -23,6 +29,8 @@ const recentBackupFileName = (date: Date) => `deepseek_data-3d-${formatDate(date
 export type ExportHistoryOptions = {
   /** 只导出该时间范围内更新的会话；缺省导出全部。 */
   hours?: number
+  /** 只导出这些会话；缺省导出全部。 */
+  sessionIds?: ReadonlySet<string>
   /** 自定义下载文件名；缺省按导出范围生成。 */
   name?: string
 }
@@ -37,8 +45,11 @@ const exportHistoryTask = async (options: ExportHistoryOptions = {}): Promise<Ex
   // 列表和已加载内容保留导出开始时的快照；未打开的会话逐条读取，不填满详情缓存。
   const { sessions, sessionCache } = useChatStore.getState()
   const cutoff = options.hours === undefined ? undefined : Date.now() - options.hours * HOUR_MS
-  const selected =
-    cutoff === undefined ? sessions : sessions.filter((summary) => summary.updatedAt >= cutoff)
+  const sessionIds = options.sessionIds
+  let selected = sessionIds ? sessions.filter((summary) => sessionIds.has(summary.id)) : sessions
+  if (cutoff !== undefined) {
+    selected = selected.filter((summary) => summary.updatedAt >= cutoff)
+  }
   async function* readSessions(): AsyncGenerator<Session> {
     for (const summary of selected) {
       const session = Object.hasOwn(sessionCache, summary.id)
@@ -66,6 +77,22 @@ const exportHistoryTask = async (options: ExportHistoryOptions = {}): Promise<Ex
 /** 导出为历史会话导出格式的 ZIP，可再次导入；可限制时间范围或指定文件名。 */
 export const exportHistory = (options: ExportHistoryOptions = {}): Promise<ExportedHistory> =>
   enqueueBackup(() => exportHistoryTask(options))
+
+const sessionBackupFileName = (sessionId: string, date: Date) =>
+  `deepseek_session-${encodeURIComponent(sessionId)}-${formatDate(date)}.zip`
+
+/** 导出单个会话，文件名包含会话 ID，便于和全量导出区分。 */
+export const exportSessionHistory = (sessionId: string): Promise<ExportedHistory> =>
+  enqueueBackup(async () => {
+    await initChat()
+    if (!useChatStore.getState().sessions.some((summary) => summary.id === sessionId)) {
+      throw new Error(`History session not found: ${sessionId}`)
+    }
+    return exportHistoryTask({
+      sessionIds: new Set([sessionId]),
+      name: sessionBackupFileName(sessionId, new Date()),
+    })
+  })
 
 const importHistoryTask = async (file: File): Promise<MergeHistoryResult> => {
   const { checkArchiveFormat, importArchive } = await import('./history/importArchive.js')
@@ -130,6 +157,194 @@ const syncHistoryTask = async (options: SyncHistoryOptions): Promise<SyncHistory
 /** 拉取云端 ZIP 并合并，再上传本地最近时间窗口内的会话。 */
 export const syncHistory = (options: SyncHistoryOptions): Promise<SyncHistoryResult> =>
   enqueueBackup(() => syncHistoryTask(options))
+
+export type SessionSyncOptions = {
+  serverUrl: string
+  fileId: string
+}
+
+export type SessionSyncOutcome = 'created' | 'uploaded' | 'imported' | 'upToDate'
+
+export type SessionSyncResult = {
+  outcome: SessionSyncOutcome
+  /** 云端文件存在时，本次合并的结果。 */
+  imported: MergeHistoryResult | null
+}
+
+export class SessionSyncError extends Error {
+  constructor(readonly code: 'config' | 'not-found' | 'streaming' | 'mismatch') {
+    super(`Cannot sync session: ${code}`)
+    this.name = 'SessionSyncError'
+  }
+}
+
+/** 云端数据已合并，但上传本地版本失败。 */
+export class SessionSyncUploadError extends Error {
+  constructor() {
+    super('Failed to upload session sync archive')
+    this.name = 'SessionSyncUploadError'
+  }
+}
+
+/** 从单会话 ZIP 中读取该会话的 updated_at，用于判断本地是否需要上传。 */
+const readArchiveSessionUpdatedAt = async (
+  file: File,
+  sessionId: string
+): Promise<number | null> => {
+  const { readArchive, readEntry, skipEntry } = await import('./history/zipReader.js')
+  const { parseSessionPath } = await import('./history/paths.js')
+  const { readSessionFile } = await import('./history/schema.js')
+  for await (const entry of readArchive(file)) {
+    if (parseSessionPath(entry.path) === null) {
+      await skipEntry(entry)
+      continue
+    }
+    const session = readSessionFile(JSON.parse(await (await readEntry(entry)).text()))
+    if (session.id === sessionId) {
+      const updatedAt = Date.parse(session.updated_at)
+      return Number.isFinite(updatedAt) ? updatedAt : null
+    }
+  }
+  return null
+}
+
+const syncSessionTask = async (
+  sessionId: string,
+  options: SessionSyncOptions
+): Promise<SessionSyncResult> => {
+  const {
+    downloadArchive,
+    uploadArchive,
+    sessionSyncFileName,
+    isValidSyncFileId,
+    isValidSyncServerUrl,
+  } = await import('../sync/remote.js')
+  if (!isValidSyncServerUrl(options.serverUrl) || !isValidSyncFileId(options.fileId)) {
+    throw new SessionSyncError('config')
+  }
+
+  await initChat()
+  const state = useChatStore.getState()
+  const summary = state.sessions.find((session) => session.id === sessionId)
+  if (!summary) {
+    throw new SessionSyncError('not-found')
+  }
+  if (Object.hasOwn(state.streaming, sessionId)) {
+    throw new SessionSyncError('streaming')
+  }
+
+  const name = sessionSyncFileName(options.fileId, sessionId)
+  const remote = await downloadArchive(options.serverUrl, name)
+  if (remote === null) {
+    const exported = await exportHistoryTask({
+      sessionIds: new Set([sessionId]),
+      name,
+    })
+    if (exported.count !== 1) {
+      throw new SessionSyncError('not-found')
+    }
+    try {
+      await uploadArchive(options.serverUrl, name, exported.blob)
+    } catch {
+      throw new SessionSyncUploadError()
+    }
+    return { outcome: 'created', imported: null }
+  }
+
+  const file = new File([remote], name, { type: 'application/zip' })
+  const remoteUpdatedAt = await readArchiveSessionUpdatedAt(file, sessionId)
+  if (remoteUpdatedAt === null) {
+    throw new SessionSyncError('mismatch')
+  }
+  const imported = await importHistoryTask(file)
+  if (summary.updatedAt === remoteUpdatedAt) {
+    return { outcome: 'upToDate', imported }
+  }
+  if (summary.updatedAt < remoteUpdatedAt) {
+    return { outcome: 'imported', imported }
+  }
+
+  const exported = await exportHistoryTask({
+    sessionIds: new Set([sessionId]),
+    name,
+  })
+  if (exported.count !== 1) {
+    throw new SessionSyncError('not-found')
+  }
+  try {
+    await uploadArchive(options.serverUrl, name, exported.blob)
+  } catch {
+    throw new SessionSyncUploadError()
+  }
+  return { outcome: 'uploaded', imported }
+}
+
+/** 单会话同步：下载、按时间戳合并，本地较新时上传。 */
+export const syncSessionHistory = (
+  sessionId: string,
+  options: SessionSyncOptions
+): Promise<SessionSyncResult> => enqueueBackup(() => syncSessionTask(sessionId, options))
+
+export type CheckSyncFilesOptions = {
+  serverUrl: string
+  fileId: string
+}
+
+export type CheckSyncFilesResult = {
+  found: number
+  imported: number
+  skipped: number
+  failed: number
+}
+
+const checkSyncFilesTask = async (
+  options: CheckSyncFilesOptions
+): Promise<CheckSyncFilesResult> => {
+  const { listSyncArchives, downloadArchive, isValidSyncFileId, isValidSyncServerUrl } =
+    await import('../sync/remote.js')
+  if (!isValidSyncServerUrl(options.serverUrl) || !isValidSyncFileId(options.fileId)) {
+    throw new Error('Invalid sync configuration')
+  }
+
+  await initChat()
+  const entries = await listSyncArchives(options.serverUrl, options.fileId)
+  const localIds = new Set(useChatStore.getState().sessions.map((session) => session.id))
+  const handled = new Set<string>()
+  let imported = 0
+  let skipped = 0
+  let failed = 0
+
+  for (const entry of entries) {
+    if (handled.has(entry.sessionId)) {
+      continue
+    }
+    handled.add(entry.sessionId)
+    if (localIds.has(entry.sessionId)) {
+      skipped += 1
+      continue
+    }
+    try {
+      const blob = await downloadArchive(options.serverUrl, entry.fileName)
+      if (blob === null) {
+        failed += 1
+        continue
+      }
+      const result = await importHistoryTask(
+        new File([blob], entry.fileName, { type: 'application/zip' })
+      )
+      imported += result.inserted + result.updated
+      localIds.add(entry.sessionId)
+    } catch {
+      failed += 1
+    }
+  }
+
+  return { found: entries.length, imported, skipped, failed }
+}
+
+/** 扫描服务器上的 <同步ID>_*.zip，只导入本地不存在的会话。 */
+export const checkSyncFiles = (options: CheckSyncFilesOptions): Promise<CheckSyncFilesResult> =>
+  enqueueBackup(() => checkSyncFilesTask(options))
 
 /** 确认删除后调用：以空历史原子替换全部本地会话与附件，保留 API Key 和其他设置。 */
 export const clearHistory = (): Promise<void> =>

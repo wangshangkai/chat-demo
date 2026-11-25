@@ -1,13 +1,40 @@
 import clsx from 'clsx'
 import { memo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { IconEditOutline16, IconEllipsisOutline16, IconTrashOutline16 } from '../base/icons.js'
+import {
+  IconDownloadOutline16,
+  IconEditOutline16,
+  IconEllipsisOutline16,
+  IconRefreshOutline16,
+  IconTrashOutline16,
+} from '../base/icons.js'
 import { renameSession, selectSession } from '../../services/chat/store.js'
+import {
+  exportSessionHistory,
+  SessionSyncError,
+  SessionSyncUploadError,
+  syncSessionHistory,
+} from '../../services/chat/backup.js'
 import type { SessionSummary } from '../../services/chat/types.js'
+import { useSettings } from '../../services/settings.js'
+import { downloadBlob } from '../../utils/download.js'
 import { IconButton } from '../base/IconButton.js'
 import { Menu } from '../base/Menu.js'
+import { showToast } from '../base/toastState.js'
 import { closeMobileSider } from './mobileSiderState.js'
 import styles from './SessionItem.module.css'
+
+const sessionSyncToast = (outcome: 'created' | 'uploaded' | 'imported' | 'upToDate') => {
+  const key =
+    outcome === 'created'
+      ? 'sessionSyncUploadedNew'
+      : outcome === 'uploaded'
+        ? 'sessionSyncUploaded'
+        : outcome === 'imported'
+          ? 'sessionSyncImported'
+          : 'sessionSyncUpToDate'
+  showToast({ key })
+}
 
 export const SessionItem = memo(function SessionItem({
   session,
@@ -47,6 +74,38 @@ export const SessionItem = memo(function SessionItem({
     )
   }
 
+  const onExport = () => {
+    void exportSessionHistory(session.id)
+      .then(({ name, blob }) => downloadBlob(name, blob))
+      .catch(() => showToast({ key: 'sessionExportFailed', type: 'error' }))
+  }
+
+  const onSync = () => {
+    const { syncServerUrl, syncFileId } = useSettings.getState()
+    void syncSessionHistory(session.id, {
+      serverUrl: syncServerUrl,
+      fileId: syncFileId,
+    })
+      .then(({ outcome }) => sessionSyncToast(outcome))
+      .catch((error: unknown) => {
+        if (error instanceof SessionSyncError) {
+          if (error.code === 'config') {
+            showToast({ key: 'syncConfigMissing', type: 'error' })
+          } else if (error.code === 'streaming') {
+            showToast({ key: 'sessionSyncStreaming', type: 'error' })
+          } else {
+            showToast({ key: 'sessionSyncFailed', type: 'error' })
+          }
+          return
+        }
+        if (error instanceof SessionSyncUploadError) {
+          showToast({ key: 'sessionSyncUploadFailed', type: 'error' })
+          return
+        }
+        showToast({ key: 'sessionSyncFailed', type: 'error' })
+      })
+  }
+
   return (
     <div
       className={clsx(styles.item, active && styles.active)}
@@ -64,6 +123,18 @@ export const SessionItem = memo(function SessionItem({
               label: t('sessionItemMenuRenameOption'),
               icon: <IconEditOutline16 />,
               onSelect: () => setEditing(true),
+            },
+            {
+              key: 'export',
+              label: t('sessionItemMenuExportOption'),
+              icon: <IconDownloadOutline16 />,
+              onSelect: onExport,
+            },
+            {
+              key: 'sync',
+              label: t('sessionItemMenuSyncOption'),
+              icon: <IconRefreshOutline16 />,
+              onSelect: onSync,
             },
             {
               key: 'delete',

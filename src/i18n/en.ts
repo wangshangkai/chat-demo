@@ -21,6 +21,16 @@ export const en = {
   cancel: 'Cancel',
   delete: 'Delete',
   sessionItemMenuRenameOption: 'Rename',
+  sessionItemMenuExportOption: 'Export chat',
+  sessionItemMenuSyncOption: 'Sync chat',
+  sessionExportFailed: 'Failed to export this chat. Please try again.',
+  sessionSyncImported: 'Updated this chat from the cloud.',
+  sessionSyncUploaded: 'Uploaded the newer local version.',
+  sessionSyncUploadedNew: 'No cloud file found. Uploaded this chat.',
+  sessionSyncUpToDate: 'Local and cloud versions are up to date.',
+  sessionSyncUploadFailed: 'Cloud data was merged, but uploading failed. Please try again later.',
+  sessionSyncFailed: 'Failed to sync this chat. Please try again.',
+  sessionSyncStreaming: 'Stop generating before syncing this chat.',
   more: 'More',
   close: 'Close',
   sessionHistoryTimelineLabelToday: 'Today',
@@ -147,6 +157,16 @@ export const en = {
   syncHistoryFailed: 'Sync failed. Check the server URL, network, and file format.',
   syncHistoryUploadFailed:
     'Cloud data was merged, but uploading {count} chats failed. Please try again later.',
+  syncConfigMissing: 'Configure the sync server URL and file ID in Settings first.',
+  checkSyncFiles: 'Check sync files',
+  checkSyncFilesDescription:
+    'Scans <syncID>_*.zip on the server and imports only chats missing locally.',
+  checkSyncFilesAction: 'Check',
+  checkingSyncFiles: 'Checking...',
+  checkSyncFilesNothing: 'No new sync files found.',
+  checkSyncFilesDone:
+    'Found {found} sync files, imported {imported} chats, skipped {skipped} existing chats, failed {failed}.',
+  checkSyncFilesFailed: 'Failed to check sync files. Check the server URL and network.',
   deleteAllSessions: 'Delete all chats',
   deleteAllSessionsModalTitle: 'Once deleted, all chats will be cleared and cannot be recovered.',
   deleteAllSessionsModalDescription:
