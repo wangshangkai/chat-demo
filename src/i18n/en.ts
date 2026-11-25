@@ -21,6 +21,7 @@ export const en = {
   cancel: 'Cancel',
   delete: 'Delete',
   globalSearchTitle: 'Search chats',
+  globalSearchShort: 'Search',
   globalSearchPlaceholder: 'Search all chats',
   globalSearchLoading: 'Reading local chats...',
   globalSearchError: 'Search failed. Please try again.',
@@ -168,6 +169,7 @@ export const en = {
     'Cloud data was merged, but uploading {count} chats failed. Please try again later.',
   syncConfigMissing: 'Configure the sync server URL and file ID in Settings first.',
   checkSyncFiles: 'Check sync files',
+  checkSyncFilesShort: 'Check sync',
   checkSyncFilesDescription:
     'Scans <syncID>_*.zip on the server and imports only chats missing locally.',
   checkSyncFilesAction: 'Check',

@@ -18,6 +18,7 @@ import { showToast } from '../base/toastState.js'
 import { openGlobalSearch } from '../search/globalSearchState.js'
 import { openSettings } from '../settings/settingsDialogState.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
+import { CheckSyncButton } from './CheckSyncButton.js'
 import { SessionItem } from './SessionItem.js'
 import styles from './Sider.module.css'
 
@@ -80,19 +81,22 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         </span>
         {t('newChat')}
       </button>
-      <button
-        type="button"
-        className={styles.search}
-        onClick={() => {
-          openGlobalSearch()
-          closeMobileSider()
-        }}
-      >
-        <span className={styles.searchIcon}>
-          <IconSearchOutline16 />
-        </span>
-        {t('globalSearchTitle')}
-      </button>
+      <div className={styles.quickActions}>
+        <CheckSyncButton />
+        <button
+          type="button"
+          className={styles.quickAction}
+          onClick={() => {
+            openGlobalSearch()
+            closeMobileSider()
+          }}
+        >
+          <span className={styles.quickActionIcon}>
+            <IconSearchOutline16 />
+          </span>
+          <span className={styles.quickActionLabel}>{t('globalSearchShort')}</span>
+        </button>
+      </div>
       <div className={styles.listWrap}>
         <div className={styles.list}>
           {groups.map((group) => (

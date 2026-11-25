@@ -4,6 +4,7 @@ import { setSiderCollapsed } from '../../services/settings.js'
 import { newChat } from '../../services/chat/store.js'
 import { openGlobalSearch } from '../search/globalSearchState.js'
 import { IconButton } from '../base/IconButton.js'
+import { CheckSyncButton } from './CheckSyncButton.js'
 import styles from './Sider.module.css'
 
 /** 收起后左上角的按钮组 */
@@ -26,6 +27,7 @@ export const CollapsedSider = () => {
           tooltip={t('newChat')}
           onClick={newChat}
         />
+        <CheckSyncButton compact />
         <IconButton
           size="m"
           tone="primary"

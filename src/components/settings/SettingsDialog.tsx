@@ -11,7 +11,6 @@ import {
 } from '../base/icons.js'
 import {
   BackupError,
-  checkSyncFiles,
   clearHistory,
   exportHistory,
   importHistory,
@@ -71,11 +70,9 @@ const SettingsContent = () => {
   const apiKeyEditor = useApiKeyEditor()
   const historyImport = useHistoryImport()
   const sync = useSyncHistory()
-  const syncCheck = useCheckSyncFiles()
   const historyDelete = useHistoryDelete()
   const replacingHistory = useChatStore((state) => state.importingHistory)
-  const historyBusy =
-    historyImport.busy || sync.busy || syncCheck.busy || historyDelete.busy || replacingHistory
+  const historyBusy = historyImport.busy || sync.busy || historyDelete.busy || replacingHistory
   return (
     <>
       <Modal
@@ -119,7 +116,6 @@ const SettingsContent = () => {
               <ExportHistory disabled={historyBusy} />
               <ExportRecentHistory disabled={historyBusy} />
               <SyncHistory sync={sync} disabled={historyBusy} />
-              <CheckSyncFiles syncCheck={syncCheck} disabled={historyBusy} />
               <SettingCell
                 label={t('deleteAllSessions')}
                 status={null}
@@ -679,79 +675,6 @@ const useSyncHistory = () => {
     setServerUrl: setSyncServerUrl,
     setFileId: setSyncFileId,
   }
-}
-
-const useCheckSyncFiles = () => {
-  const serverUrl = useSettings((state) => state.syncServerUrl)
-  const fileId = useSettings((state) => state.syncFileId)
-  const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<Status>(null)
-  const checking = useRef(false)
-  const valid = isValidSyncServerUrl(serverUrl) && isValidSyncFileId(fileId)
-
-  const run = async () => {
-    if (!valid || checking.current) {
-      return
-    }
-    checking.current = true
-    setBusy(true)
-    setStatus(null)
-    try {
-      const result = await checkSyncFiles({
-        serverUrl: serverUrl.trim(),
-        fileId: fileId.trim(),
-      })
-      setStatus(
-        result.found === 0
-          ? { key: 'checkSyncFilesNothing' }
-          : {
-              key: 'checkSyncFilesDone',
-              params: {
-                found: result.found,
-                imported: result.imported,
-                skipped: result.skipped,
-                failed: result.failed,
-              },
-            }
-      )
-    } catch {
-      setStatus({ key: 'checkSyncFilesFailed', error: true })
-    } finally {
-      checking.current = false
-      setBusy(false)
-    }
-  }
-
-  return { valid, busy, status, run }
-}
-
-/** 扫描服务器上的 <同步ID>_*.zip，只导入本地不存在的会话。 */
-const CheckSyncFiles = ({
-  syncCheck,
-  disabled,
-}: {
-  syncCheck: ReturnType<typeof useCheckSyncFiles>
-  disabled: boolean
-}) => {
-  const t = useTranslate()
-  return (
-    <SettingCell
-      label={t('checkSyncFiles')}
-      description={t('checkSyncFilesDescription')}
-      status={syncCheck.status}
-      action={
-        <Button
-          variant="outlined"
-          size="m"
-          className={styles.cellButton}
-          disabled={disabled || !syncCheck.valid}
-          onClick={() => void syncCheck.run()}
-        >
-          {syncCheck.busy ? t('checkingSyncFiles') : t('checkSyncFilesAction')}
-        </Button>
-      }
-    />
-  )
 }
 
 /** 同步最近 3 天对话：拉取云端并合并，再覆盖上传本地快照。 */
