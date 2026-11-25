@@ -9,6 +9,8 @@ import {
   selectSession,
   useChatStore,
 } from '../services/chat/store.js'
+import { GlobalSearchDialog } from '../components/search/GlobalSearchDialog.js'
+import { openGlobalSearch } from '../components/search/globalSearchState.js'
 import { SearchPanel } from '../components/search/SearchPanel.js'
 import { closeSearchPanel } from '../components/search/searchPanelState.js'
 import { SessionView } from '../components/session/SessionView.js'
@@ -73,6 +75,17 @@ export const App = () => {
     ensureApiKey()
   }, [])
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        openGlobalSearch()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   return (
     <>
       <div ref={frameRef} className={styles.frame}>
@@ -133,6 +146,7 @@ export const App = () => {
         <SearchPanel />
       </div>
       <SettingsDialog />
+      <GlobalSearchDialog />
       <Toast />
     </>
   )

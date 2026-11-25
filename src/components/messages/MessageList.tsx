@@ -7,6 +7,7 @@ import {
 } from '../../services/chat/branches.js'
 import { selectMessageVersion } from '../../services/chat/store.js'
 import type { Session } from '../../services/chat/types.js'
+import { clearSearchNavigation, useSearchNavigation } from '../search/globalSearchState.js'
 import { closeSearchPanel } from '../search/searchPanelState.js'
 import { AssistantMessage } from './AssistantMessage.js'
 import { ScrollToBottomContext } from './scrollContext.js'
@@ -98,6 +99,25 @@ export const MessageList = ({
     stickyRef.current = true
     scrollToBottom()
   }, [session.id, lastMessageId, scrollToBottom])
+
+  const searchTarget = useSearchNavigation((state) => state.target)
+
+  // 从全局搜索结果进入时，滚动到命中的消息。
+  useLayoutEffect(() => {
+    if (!searchTarget || searchTarget.sessionId !== session.id) {
+      return
+    }
+    if (searchTarget.messageId) {
+      const target = scrollRef.current?.querySelector<HTMLElement>(
+        `[data-message-id="${CSS.escape(searchTarget.messageId)}"]`
+      )
+      if (target) {
+        stickyRef.current = false
+        target.scrollIntoView({ block: 'center', inline: 'nearest' })
+      }
+    }
+    clearSearchNavigation()
+  }, [messages.length, searchTarget, session.id])
 
   useEffect(closeSearchPanel, [session.id, lastMessageId])
 
