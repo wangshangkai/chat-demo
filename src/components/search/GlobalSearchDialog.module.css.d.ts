@@ -1,0 +1,20 @@
+declare const styles: {
+  readonly "dialog": string;
+  readonly "main": string;
+  readonly "inputRow": string;
+  readonly "inputIcon": string;
+  readonly "input": string;
+  readonly "results": string;
+  readonly "sectionLabel": string;
+  readonly "result": string;
+  readonly "selected": string;
+  readonly "resultHeader": string;
+  readonly "resultTitle": string;
+  readonly "resultDate": string;
+  readonly "snippet": string;
+  readonly "userSnippet": string;
+  readonly "matchCount": string;
+  readonly "mark": string;
+  readonly "empty": string;
+};
+export = styles;
