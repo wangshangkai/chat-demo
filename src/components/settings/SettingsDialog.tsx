@@ -33,6 +33,7 @@ import {
 } from '../../services/settings.js'
 import { reconfigureSync, stopSync, syncNow } from '../../services/sync/index.js'
 import { useSyncStatus } from '../../services/sync/state.js'
+import { copyText } from '../../utils/clipboard.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
@@ -200,6 +201,18 @@ const SyncSetting = () => {
     setToken(value)
   }
 
+  const copy = async () => {
+    const value = token.trim()
+    if (!value) {
+      return
+    }
+    if (await copyText(value)) {
+      showToast({ key: 'syncTokenCopied' })
+    } else {
+      showToast({ key: 'syncTokenCopyFailed', type: 'error' })
+    }
+  }
+
   const statusMessage: Status = !enabled
     ? null
     : status.phase === 'syncing'
@@ -250,7 +263,7 @@ const SyncSetting = () => {
             <div className={styles.label}>{t('syncToken')}</div>
             <div className={styles.apiKeyInput}>
               <input
-                type="password"
+                type="text"
                 autoComplete="off"
                 spellCheck={false}
                 placeholder={t('syncTokenPlaceholder')}
@@ -265,6 +278,15 @@ const SyncSetting = () => {
           </div>
         </div>
         <div className={styles.syncActions}>
+          <Button
+            variant="outlined"
+            size="m"
+            className={styles.cellButton}
+            disabled={!token.trim()}
+            onClick={() => void copy()}
+          >
+            {t('syncTokenCopy')}
+          </Button>
           <Button size="m" className={styles.cellButton} onClick={save}>
             {t('syncSave')}
           </Button>
