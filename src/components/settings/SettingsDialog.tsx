@@ -7,6 +7,7 @@ import {
   IconFollowsystemOutline16,
   IconLightOutline16,
   IconSettingsOutline16,
+  IconSyncOutline16,
   IconUploadOutline14,
 } from '../base/icons.js'
 import {
@@ -22,11 +23,16 @@ import {
   isChineseBrowser,
   setLocale,
   setLocation,
+  setSyncEnabled,
+  setSyncServerUrl,
+  setSyncToken,
   setThemePreference,
   setTtsVoice,
   useSettings,
   type ThemePreference,
 } from '../../services/settings.js'
+import { reconfigureSync, stopSync, syncNow } from '../../services/sync/index.js'
+import { useSyncStatus } from '../../services/sync/state.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
@@ -52,6 +58,7 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
     icon: <IconSettingsOutline16 />,
   },
   { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
+  { value: 'sync', label: 'settingDialogAsideSyncOptionLabel', icon: <IconSyncOutline16 /> },
 ]
 
 const SettingsContent = () => {
@@ -101,6 +108,8 @@ const SettingsContent = () => {
               <TtsVoiceSetting />
               <LocationSetting />
             </>
+          ) : section === 'sync' ? (
+            <SyncSetting />
           ) : (
             <>
               <ApiKeyField editor={apiKeyEditor} />
@@ -128,6 +137,148 @@ const SettingsContent = () => {
       </Modal>
       {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
       {historyDelete.opened ? <DeleteAllConfirm historyDelete={historyDelete} /> : null}
+    </>
+  )
+}
+
+/** 多设备同步：开关、服务器地址、同步密钥与手动同步。 */
+const SyncSetting = () => {
+  const t = useTranslate()
+  const enabled = useSettings((state) => state.syncEnabled)
+  const savedUrl = useSettings((state) => state.syncServerUrl)
+  const savedToken = useSettings((state) => state.syncToken)
+  const status = useSyncStatus()
+  const [url, setUrl] = useState(savedUrl)
+  const [token, setToken] = useState(savedToken)
+
+  const commit = (): boolean => {
+    const nextUrl = url.trim()
+    const nextToken = token.trim()
+    if (!nextUrl) {
+      showToast({ key: 'syncNotConfigured', type: 'error' })
+      return false
+    }
+    if (nextToken.length < 16) {
+      showToast({ key: 'syncNotConfigured', type: 'error' })
+      return false
+    }
+    setSyncServerUrl(nextUrl)
+    setSyncToken(nextToken)
+    return true
+  }
+
+  const save = () => {
+    if (!commit()) {
+      return
+    }
+    showToast({ key: 'syncSaved' })
+    if (enabled) {
+      reconfigureSync()
+    }
+  }
+
+  const toggle = () => {
+    if (enabled) {
+      setSyncEnabled(false)
+      stopSync()
+      return
+    }
+    if (!commit()) {
+      return
+    }
+    setSyncEnabled(true)
+    void syncNow({ markAll: true })
+  }
+
+  const generate = () => {
+    const bytes = new Uint8Array(24)
+    crypto.getRandomValues(bytes)
+    const value = btoa(String.fromCharCode(...bytes))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '')
+    setToken(value)
+  }
+
+  const statusMessage: Status = !enabled
+    ? null
+    : status.phase === 'syncing'
+      ? { key: 'syncSyncing' }
+      : status.phase === 'error'
+        ? { key: 'syncError', params: { message: status.message ?? '' }, error: true }
+        : status.lastSyncAt
+          ? {
+              key: 'syncLastSynced',
+              params: { time: new Date(status.lastSyncAt).toLocaleString() },
+            }
+          : { key: 'syncNeverSynced' }
+
+  return (
+    <>
+      <SettingCell
+        label={t('settingDialogAsideSyncOptionLabel')}
+        description={enabled ? t('syncDescription') : t('syncFirstEnableHint')}
+        status={statusMessage}
+        action={
+          <Button
+            variant={enabled ? 'outlined' : 'primary'}
+            size="m"
+            className={styles.cellButton}
+            onClick={toggle}
+          >
+            {t(enabled ? 'syncDisable' : 'syncEnable')}
+          </Button>
+        }
+      />
+      <div className={styles.cell}>
+        <div className={styles.syncFields}>
+          <div className={styles.apiKey}>
+            <div className={styles.label}>{t('syncServerUrl')}</div>
+            <div className={styles.apiKeyInput}>
+              <input
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={t('syncServerUrlPlaceholder')}
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+              />
+            </div>
+          </div>
+          <div className={styles.apiKey}>
+            <div className={styles.label}>{t('syncToken')}</div>
+            <div className={styles.apiKeyInput}>
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={t('syncTokenPlaceholder')}
+                value={token}
+                onChange={(event) => setToken(event.target.value)}
+              />
+              <span className={styles.divider} />
+              <button type="button" className={styles.confirm} onClick={generate}>
+                {t('syncTokenGenerate')}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className={styles.syncActions}>
+          <Button size="m" className={styles.cellButton} onClick={save}>
+            {t('syncSave')}
+          </Button>
+          <Button
+            variant="outlined"
+            size="m"
+            className={styles.cellButton}
+            disabled={!enabled || status.phase === 'syncing'}
+            onClick={() => void syncNow()}
+          >
+            {t('syncNow')}
+          </Button>
+        </div>
+      </div>
     </>
   )
 }

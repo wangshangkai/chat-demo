@@ -1,0 +1,13 @@
+{
+  "name": "chat-demo-sync-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Minimal multi-device sync server for chat-demo.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node index.js"
+  }
+}

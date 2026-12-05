@@ -5,6 +5,11 @@ import type { ChatModel, CreateMessageRequest } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from '../attachments.js'
 import { useSettings } from '../settings.js'
+import {
+  notifySessionDeleted,
+  notifySessionSaved,
+  registerSyncHandlers,
+} from '../sync/index.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -205,6 +210,7 @@ const persist = (sessionId: string) => {
             ),
           }))
           trimSessionCache()
+          notifySessionSaved(sessionId, Date.now())
         }
       })
       .catch((error: unknown) => {
@@ -394,6 +400,7 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
     throw new Error('History replacement is already in progress')
   }
   set({ importingHistory: true })
+  const previousIds = get().sessions.map((session) => session.id)
   try {
     for (const controller of Object.values(get().streaming)) {
       controller.abort()
@@ -426,6 +433,15 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
       sessionSaveErrors: {},
       activeId: null,
     })
+    const insertedIds = new Set(result.inserted.map((session) => session.id))
+    for (const previousId of previousIds) {
+      if (!insertedIds.has(previousId)) {
+        notifySessionDeleted(previousId)
+      }
+    }
+    for (const summary of result.inserted) {
+      notifySessionSaved(summary.id, Date.now())
+    }
     return result.inserted.length
   } finally {
     set({ importingHistory: false })
@@ -514,6 +530,9 @@ export const mergeHistory = async (write: () => Promise<void>): Promise<MergeHis
         ),
       }
     })
+    for (const summary of [...result.inserted, ...result.updated]) {
+      notifySessionSaved(summary.id, Date.now())
+    }
     return {
       inserted: result.inserted.length,
       updated: result.updated.length,
@@ -565,7 +584,10 @@ export const renameSession = (id: string, title: string) => {
         session.id === id ? { ...session, title } : session
       ),
     }))
-    void db.renameSession(id, title).catch(db.reportStorageError('rename session'))
+    void db
+      .renameSession(id, title)
+      .then(() => notifySessionSaved(id, Date.now()))
+      .catch(db.reportStorageError('rename session'))
   }
 }
 
@@ -596,6 +618,7 @@ const removeSessionData = async (id: string): Promise<boolean> => {
     if (epoch !== historyEpoch) {
       return true
     }
+    notifySessionDeleted(id)
     sessionLoads.delete(id)
     sessionAccess.delete(id)
     unsavedSessions.delete(id)
@@ -1184,3 +1207,82 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     persist(sessionId)
   }
 }
+
+/**
+ * 应用远端同步来的会话：写入本地并更新列表；正在生成、尚未落盘或正在删除的会话跳过，
+ * 由同步调度器稍后重试。返回是否已应用。
+ */
+const applyRemoteSession = async (session: Session): Promise<boolean> => {
+  if (get().importingHistory || deletingSessions.has(session.id)) {
+    return false
+  }
+  if (Object.hasOwn(get().streaming, session.id) || unsavedSessions.has(session.id)) {
+    return false
+  }
+  // 让可能在途的旧读取失效，避免读到同步前的版本后覆盖内存。
+  sessionLoads.delete(session.id)
+  await db.saveSession(session)
+  const summary = toSessionSummary(session)
+  touchSession(session.id)
+  set((state) => ({
+    sessions: sortSessions(
+      state.sessions.some((item) => item.id === summary.id)
+        ? state.sessions.map((item) => (item.id === summary.id ? summary : item))
+        : [...state.sessions, summary]
+    ),
+    sessionCache:
+      state.activeId === session.id || Object.hasOwn(state.sessionCache, session.id)
+        ? { ...state.sessionCache, [session.id]: session }
+        : state.sessionCache,
+    sessionLoadErrors: Object.fromEntries(
+      Object.entries(state.sessionLoadErrors).filter(([id]) => id !== session.id)
+    ),
+    sessionSaveErrors: Object.fromEntries(
+      Object.entries(state.sessionSaveErrors).filter(([id]) => id !== session.id)
+    ),
+  }))
+  trimSessionCache()
+  return true
+}
+
+/** 应用远端删除：只清理本地数据并更新界面，不再回传一次删除。 */
+const applyRemoteDeletion = async (id: string): Promise<boolean> => {
+  if (get().importingHistory || deletingSessions.has(id)) {
+    return false
+  }
+  if (Object.hasOwn(get().streaming, id) || unsavedSessions.has(id)) {
+    return false
+  }
+  await db.deleteSession(id)
+  sessionLoads.delete(id)
+  sessionAccess.delete(id)
+  pendingFiles.delete(id)
+  clearDraft(id)
+  set((state) => ({
+    sessions: state.sessions.filter((session) => session.id !== id),
+    sessionCache: Object.fromEntries(
+      Object.entries(state.sessionCache).filter(([key]) => key !== id)
+    ),
+    sessionLoadErrors: Object.fromEntries(
+      Object.entries(state.sessionLoadErrors).filter(([key]) => key !== id)
+    ),
+    sessionSaveErrors: Object.fromEntries(
+      Object.entries(state.sessionSaveErrors).filter(([key]) => key !== id)
+    ),
+    activeId: state.activeId === id ? null : state.activeId,
+  }))
+  return true
+}
+
+registerSyncHandlers({
+  getSession: (id) => getSession(id),
+  getUpdatedAt: (id) =>
+    getSession(id)?.updatedAt ?? get().sessions.find((session) => session.id === id)?.updatedAt,
+  isProtected: (id) =>
+    get().importingHistory ||
+    deletingSessions.has(id) ||
+    Object.hasOwn(get().streaming, id) ||
+    unsavedSessions.has(id),
+  applySession: applyRemoteSession,
+  applyDeletion: applyRemoteDeletion,
+})

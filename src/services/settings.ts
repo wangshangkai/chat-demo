@@ -7,7 +7,7 @@ export type Locale = 'zh-CN' | 'en-US'
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
 
-/** 本机设置，存 localStorage：API Key、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
+/** 本机设置，存 localStorage：API Key、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态、多设备同步 */
 type Settings = {
   apiKey: string | null
   locale: Locale
@@ -17,6 +17,9 @@ type Settings = {
   thinking: boolean
   search: boolean
   siderCollapsed: boolean
+  syncEnabled: boolean
+  syncServerUrl: string
+  syncToken: string
 }
 
 const KEYS = {
@@ -28,6 +31,9 @@ const KEYS = {
   thinking: 'chat-demo:thinking',
   search: 'chat-demo:search',
   siderCollapsed: 'chat-demo:sider-collapsed',
+  syncEnabled: 'chat-demo:sync-enabled',
+  syncServerUrl: 'chat-demo:sync-server-url',
+  syncToken: 'chat-demo:sync-token',
 } as const
 
 const read = (key: string) => {
@@ -96,6 +102,9 @@ export const useSettings = create<Settings>(() => ({
   thinking: read(KEYS.thinking) === 'true',
   search: read(KEYS.search) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
+  syncEnabled: read(KEYS.syncEnabled) === 'true',
+  syncServerUrl: read(KEYS.syncServerUrl) ?? '',
+  syncToken: read(KEYS.syncToken) ?? '',
 }))
 
 export const setLocale = (locale: Locale) => {
@@ -137,4 +146,19 @@ export const setSearch = (search: boolean) => {
 export const setSiderCollapsed = (siderCollapsed: boolean) => {
   write(KEYS.siderCollapsed, String(siderCollapsed))
   useSettings.setState({ siderCollapsed })
+}
+
+export const setSyncEnabled = (syncEnabled: boolean) => {
+  write(KEYS.syncEnabled, String(syncEnabled))
+  useSettings.setState({ syncEnabled })
+}
+
+export const setSyncServerUrl = (syncServerUrl: string) => {
+  write(KEYS.syncServerUrl, syncServerUrl.trim())
+  useSettings.setState({ syncServerUrl: syncServerUrl.trim() })
+}
+
+export const setSyncToken = (syncToken: string) => {
+  write(KEYS.syncToken, syncToken.trim())
+  useSettings.setState({ syncToken: syncToken.trim() })
 }

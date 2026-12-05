@@ -8,3 +8,4 @@ build/
 .env.*
 !.env.example
 tmp/
+server/data/

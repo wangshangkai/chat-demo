@@ -2,7 +2,7 @@ name: Deploy chat-demo to VPS
 
 on:
   push:
-    branches: [ main ]  # 仅当推送到 main 分支时触发
+    branches: [ main, br1 ]  # 推送到 main 或 br1 分支时触发
 
 jobs:
   deploy:
@@ -23,8 +23,10 @@ jobs:
             # 1. 进入项目部署目录
             cd /root/chat-demo
             
-            # 2. 拉取最新代码
-            git pull origin main
+            # 2. 切换到对应分支并拉取最新代码
+            git fetch origin
+            git checkout ${{ github.ref_name }}
+            git pull origin ${{ github.ref_name }}
             
             # 3. 重启服务
             sudo systemctl restart chat-demo

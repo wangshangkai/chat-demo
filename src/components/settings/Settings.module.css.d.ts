@@ -22,6 +22,8 @@ declare const styles: {
   readonly "description": string;
   readonly "error": string;
   readonly "apiKey": string;
+  readonly "syncFields": string;
+  readonly "syncActions": string;
   readonly "apiKeySaved": string;
   readonly "apiKeyInput": string;
   readonly "apiKeyMask": string;

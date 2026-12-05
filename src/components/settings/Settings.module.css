@@ -211,6 +211,20 @@
   padding-bottom: 4px;
 }
 
+.syncFields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.syncActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .apiKeySaved,
 .apiKeyInput {
   display: flex;

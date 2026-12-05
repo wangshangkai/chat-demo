@@ -82,6 +82,24 @@ export const IconDataOutline16 = () => (
   </svg>
 )
 
+export const IconSyncOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M13.5 8a5.5 5.5 0 0 1-9.4 3.8M2.5 8a5.5 5.5 0 0 1 9.4-3.8"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="round"
+    />
+    <path
+      d="M11.9 1.9v3h-3M4.1 14.1v-3h3"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
 export const IconUploadOutline14 = () => (
   <svg width={14} height={14} viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path
